@@ -23,12 +23,15 @@ export class AppResolver {
     return 'pong';
   }
 
-  @Query(() => User, { nullable: true })
+  @Query(() => User, {
+    nullable: true,
+    description: 'Счета, история и статистика пользователя по точному имени.',
+  })
   user(@Args() args: UserArgs, @Info() info: GraphQLResolveInfo) {
     return this.wallet.user(args, walletSelection(info));
   }
 
-  @Mutation(() => Transaction)
+  @Mutation(() => Transaction, { description: 'Пополнение счёта.' })
   deposit(@Args() { accountId, ...args }: AccountArgs) {
     return this.ledger.post({
       ...args,
@@ -37,7 +40,9 @@ export class AppResolver {
     });
   }
 
-  @Mutation(() => Transaction)
+  @Mutation(() => Transaction, {
+    description: 'Списание в пределах доступного остатка.',
+  })
   withdraw(@Args() { accountId, ...args }: AccountArgs) {
     return this.ledger.post({
       ...args,
@@ -46,7 +51,9 @@ export class AppResolver {
     });
   }
 
-  @Mutation(() => Transaction)
+  @Mutation(() => Transaction, {
+    description: 'Перевод между счетами в одной валюте.',
+  })
   transfer(@Args() { fromAccountId, toAccountId, ...args }: TransferArgs) {
     return this.ledger.post({
       ...args,

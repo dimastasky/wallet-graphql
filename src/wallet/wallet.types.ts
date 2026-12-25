@@ -16,7 +16,7 @@ export class Transaction {
   id!: number;
 
   @Field({
-    description: 'Positive transfer amount as a fixed-point decimal string.',
+    description: 'Сумма операции в виде строки с двумя знаками после точки.',
   })
   amount!: string;
 
@@ -44,21 +44,21 @@ export class Account {
   @Field()
   currency!: string;
 
-  @Field()
+  @Field({ description: 'Баланс по завершённым операциям.' })
   balance!: string;
 
-  @Field()
+  @Field({ description: 'Баланс за вычетом исходящих резервов.' })
   available!: string;
 
   @Field(() => [Transaction], {
-    description: 'Newest first. Includes pending and failed attempts.',
+    description: 'Операции всех статусов, начиная с последней.',
   })
   transactions!: Transaction[];
 }
 
 @ObjectType()
 export class MonthlyStats {
-  @Field({ description: 'UTC calendar month (YYYY-MM).' })
+  @Field({ description: 'Календарный месяц по UTC в формате ГГГГ-ММ.' })
   month!: string;
 
   @Field()
@@ -82,7 +82,9 @@ export class User {
   @Field(() => [Account])
   accounts!: Account[];
 
-  @Field(() => [MonthlyStats])
+  @Field(() => [MonthlyStats], {
+    description: 'Доходы, расходы и число операций по месяцам и валютам.',
+  })
   monthlyStats!: MonthlyStats[];
 }
 
@@ -93,7 +95,7 @@ export class UserArgs {
 
   @Field(() => Int, {
     defaultValue: 100,
-    description: 'Per account, 1 to 100.',
+    description: 'Число операций на странице каждого счёта, от 1 до 100.',
   })
   transactionLimit!: number;
 
@@ -105,11 +107,13 @@ export class UserArgs {
 class OperationArgs {
   @Field({
     description:
-      'A positive decimal string with at most two fractional digits.',
+      'Положительная сумма в виде строки, до двух знаков после точки.',
   })
   amount!: string;
 
-  @Field({ description: 'Unique per operation, reused only for retries.' })
+  @Field({
+    description: 'Ключ операции. При повторе запроса используйте тот же ключ.',
+  })
   idempotencyKey!: string;
 }
 

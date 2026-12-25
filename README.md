@@ -1,30 +1,27 @@
-# Wallet GraphQL API
+# Мультивалютный кошелёк
 
-A multi-currency ledger built with TypeScript, NestJS, Apollo, Prisma and PostgreSQL. Two stateless API replicas share one database behind nginx. See [DECISIONS.md](DECISIONS.md) for the accounting rules, concurrency model and deployment trade-offs.
+- **Баланс.** По каждому счёту видны общая сумма и доступный остаток за вычетом резервов.
+- **Пополнение.** Зачисленные средства можно сразу списать или перевести.
+- **Списание.** Если доступных средств не хватает, операция отклоняется.
+- **Перевод.** Деньги списываются с одного счёта и зачисляются на другой в той же валюте за одну операцию.
+- **История.** Для каждой операции доступны сумма, дата и статус. Новые операции идут первыми.
+- **Статистика.** Доходы, расходы и число операций за месяц рассчитываются отдельно по каждой валюте. Переводы между своими счетами исключены.
 
-## Run locally
-
-Clone with a Git client that supports SHA-256 repositories. The local stack requires Docker with Compose v2. No host Node.js installation or environment file is required.
-
-```sh
-make up                         # or docker compose up --build
-docker compose ps -a            # two healthy apps, migrate exited with code 0
-curl -fsS http://127.0.0.1:3000/health/ready
-make test                       # isolated database, independent of the running stack
-make down                       # retains the PostgreSQL volume
-```
-
-The first start runs the original seed migrations. Later starts keep the ledger. Set `WALLET_PORT` to change the loopback port. To enable service authentication locally, set `WALLET_API_KEY` in `.env` and send `Authorization: Bearer <key>` on every GraphQL request. The Compose defaults are for a local demo with synthetic data. Use a trusted gateway with user authorization and TLS for external traffic.
-
-## Read a wallet
+## Запуск
 
 ```sh
-curl -fsS http://127.0.0.1:3000/graphql \
-  -H 'Content-Type: application/json' \
-  --data '{"query":"{ user(name: \"Alice\") { accounts { id currency balance available } } }"}'
+make up     # Запустить две реплики API, PostgreSQL и nginx
+make test   # Проверить работу на отдельной базе
+make down   # Остановить сервисы и сохранить данные
 ```
 
-The complete query used for the [recorded responses](#recorded-responses) is shown below. Only the name changes for Bob and Charlie.
+Для запуска нужен Docker с Compose v2. Вместо `make up` можно выполнить `docker compose up`.
+
+Запросы принимаются по адресу `POST http://127.0.0.1:3000/graphql`. Если в `.env` задан `WALLET_API_KEY`, добавьте заголовок `Authorization: Bearer <ключ>`.
+
+[Технические решения](DECISIONS.md) · [Развёртывание в Kubernetes](deploy/README.md)
+
+## Счета и статистика
 
 ```graphql
 query {
@@ -46,62 +43,47 @@ query {
 }
 ```
 
-- Names match exactly. An unknown name returns `user: null`. A user with no accounts has empty lists.
-- Request `accounts { id }` to distinguish accounts in the same currency. Account order is ascending by ID.
-- All monetary values are decimal strings. The ledger stores a positive amount. Request `accountFromId`, `accountToId`, `status`, `parentId` and `id` to see direction, reservations and reversals. History includes all statuses, newest first. `user(name: "Alice", transactionLimit: 20, transactionOffset: 0)` pages each account independently. The default and maximum page size are 100. Totals always use the full ledger.
-- Each stats row covers one UTC month and currency, ordered by month then currency. **Include `currency` in `monthlyStats`** to label months with more than one row. The original query omits this field.
-- `balance` includes all completed movements. `available` deducts open outgoing holds. For example, Alice can spend 5,423.68 USD of the 5,723.68 USD on account 101.
+Добавьте `id` в `accounts`, чтобы различать счета одной валюты, и `currency` в `monthlyStats`, чтобы видеть валюту каждой строки. Параметры `transactionLimit` и `transactionOffset` у `user` задают размер страницы и отступ для каждого счёта. Максимум — 100 операций на счёт.
 
-## Post a transaction
+## Операции
 
-Send each operation to `POST /graphql`. Supply a new idempotency key for each logical operation. Retry with the same key and payload to retrieve the original receipt. The following examples run independently on the initial balances.
+Передавайте положительную сумму строкой, например `"12.34"`. Допустимо до двух знаков после точки. Для каждой операции нужен новый `idempotencyKey`. Повтор с тем же ключом и параметрами возвращает прежний результат.
+
+<details>
+<summary>Примеры пополнения, списания и перевода</summary>
 
 ```graphql
-mutation Deposit {
-  deposit(accountId: 101, amount: "12.34", idempotencyKey: "demo-deposit-1") {
-    id amount status createdAt
-  }
-}
-
-mutation Withdraw {
-  withdraw(accountId: 101, amount: "2.50", idempotencyKey: "demo-withdraw-1") {
-    id amount status createdAt
-  }
-}
-
-mutation Transfer {
-  transfer(
-    fromAccountId: 101
-    toAccountId: 201
-    amount: "10.00"
-    idempotencyKey: "demo-transfer-1"
-  ) {
-    id accountFromId accountToId amount status createdAt
+# Пополнение
+mutation {
+  deposit(accountId: 101, amount: "12.34", idempotencyKey: "in-1") {
+    id amount status
   }
 }
 ```
 
-Amounts accept one to sixteen integer digits and up to two fractional digits, with no sign, leading zeroes or exponent. Keys accept 1–128 ASCII letters, digits and `._:-`. Check the GraphQL `errors` array even on HTTP 200.
+```graphql
+# Списание
+mutation {
+  withdraw(accountId: 101, amount: "2.50", idempotencyKey: "out-1") {
+    id amount status
+  }
+}
+```
 
-| `errors[].extensions.code` | Action |
-| --- | --- |
-| `BAD_USER_INPUT` | Check the amount, IDs, key or page parameters. |
-| `ACCOUNT_NOT_FOUND` | Select an existing account. |
-| `CURRENCY_MISMATCH` | Choose two accounts with the same currency. |
-| `INSUFFICIENT_FUNDS` | Check the source account's available funds. |
-| `IDEMPOTENCY_CONFLICT` | Resolve the mismatch with the original operation before retrying. |
+```graphql
+# Перевод
+mutation {
+  transfer(fromAccountId: 101, toAccountId: 201, amount: "10.00", idempotencyKey: "tx-1") {
+    id amount status
+  }
+}
+```
 
-## Verification
+</details>
 
-`make test` runs lint, unit tests and HTTP tests against a fresh two-replica Compose project. It checks the three JSON responses below, UTC boundaries, reserves, exact money, authentication, retries, simultaneous withdrawals and transfers in opposite directions. It removes only the test project's containers and volume on exit. The `X-Wallet-Replica` response header identifies each process during the concurrency tests.
+## Ответы для Alice, Bob и Charlie
 
-For local development with Node.js 24, run `npm ci`, `npm test` and `npm run lint`. The build generates the Prisma client. The runtime image starts with `node dist/main.js` and requires `DATABASE_URL` and a service key outside local demo mode.
-
-The [deployment guide](deploy/README.md) covers a database without sample data, the optional Helm chart and the GitLab CI runner settings.
-
-## Recorded responses
-
-These are the complete HTTP response bodies for the original selection on a freshly migrated database. The test suite compares the parsed JSON with live responses before any writes.
+Результаты запроса `user` на исходных данных.
 
 <details>
 <summary>Alice</summary>
