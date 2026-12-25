@@ -1,31 +1,36 @@
 {
-  "name": "template-319",
-  "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "name": "wallet-graphql",
+  "version": "1.0.0",
+  "engines": {
+    "node": ">=24"
+  },
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "postinstall": "prisma generate",
+    "prisma:generate": "prisma generate",
+    "prebuild": "npm run prisma:generate",
     "build": "nest build",
-    "format": "prettier --write \"src/**/*.ts\" prisma.config.ts",
+    "format": "prettier --write \"src/**/*.ts\" \"!src/generated/**\" \"tests/**/*.mjs\" prisma.config.ts",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
-    "lint": "eslint \"src/**/*.ts\" prisma.config.ts --fix"
+    "start:prod": "node dist/main.js",
+    "lint": "eslint \"src/**/*.ts\" prisma.config.ts",
+    "pretest": "npm run build",
+    "test": "node --test tests/*.test.mjs",
+    "test:e2e": "node --test tests/*.e2e.mjs"
   },
   "dependencies": {
     "@apollo/server": "^5.5.3",
     "@as-integrations/express5": "^1.1.2",
-    "@nestjs/apollo": "^14.2.2",
-    "@nestjs/common": "^12.6.3",
-    "@nestjs/core": "^12.6.3",
-    "@nestjs/graphql": "^14.2.2",
-    "@nestjs/platform-express": "^12.6.3",
-    "@prisma/adapter-pg": "^7.10.1",
-    "@prisma/client": "^7.10.1",
+    "@nestjs/apollo": "^14.3.0",
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/graphql": "^14.3.0",
+    "@nestjs/platform-express": "^12.7.6",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "dotenv": "^18.0.10",
     "graphql": "^16.15.0",
     "pg": "^8.23.1",
@@ -42,9 +47,18 @@
     "eslint-plugin-prettier": "^5.2.2",
     "globals": "^17.0.0",
     "prettier": "^3.4.2",
-    "prisma": "^7.10.1",
+    "prisma": "7.10.1",
     "source-map-support": "^0.5.21",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0"
+  },
+  "overrides": {
+    "@graphql-tools/utils": "12.1.0",
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
+    }
   }
 }
