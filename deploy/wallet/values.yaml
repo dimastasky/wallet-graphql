@@ -1,0 +1,9 @@
+image: wallet-graphql:1.0.0
+replicas: 2
+existingSecret: wallet-runtime
+resources:
+  requests:
+    cpu: 100m
+    memory: 192Mi
+  limits:
+    memory: 512Mi
