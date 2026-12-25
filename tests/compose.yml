@@ -1,0 +1,9 @@
+services:
+  runner:
+    build:
+      context: .
+      target: test
+    environment:
+      WALLET_API_KEY: ${WALLET_API_KEY}
+      WALLET_URL: http://nginx/graphql
+    command: ["npm", "run", "test:e2e"]

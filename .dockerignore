@@ -5,6 +5,8 @@
 !prisma.config.ts
 !prisma/
 !prisma/**
+!docker/
+!docker/grants.sql
 !src/
 !src/**
 src/generated/
@@ -12,3 +14,4 @@ src/generated/
 !.prettierrc
 !tests/
 !tests/**
+!README.md
